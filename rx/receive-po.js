@@ -259,7 +259,11 @@ PO.caseQty = function(p){
   const cat = (p.gtin && CATALOG[p.gtin]) || p.prod || {};
   if(num(cat.pack) > 0) found[PKMAP[cat.pk] || "kehe_casepack"] = num(cat.pack);
   const info = RX.pack.skuInfo(sku);
-  if(info && info.case_qty && num(info.case_qty.value) > 0 && RANK.indexOf(info.case_qty.basis) >= 0 && !(info.case_qty.basis in found)) found[info.case_qty.basis] = num(info.case_qty.value);
+  /* ⭐ PM-4637 (2026-11-30): for finale_std the LIST's value wins — the pack reads Finale's Std packing live from the PO on every build
+     and every Refresh press, while the catalog's comes from a product report up to 24 h old, so a case pack corrected in Finale
+     never showed. Other bases keep the catalog's (its learned_gtin is keyed by the scanned case code, the list's only by SKU). */
+  if(info && info.case_qty && num(info.case_qty.value) > 0 && RANK.indexOf(info.case_qty.basis) >= 0
+     && (!(info.case_qty.basis in found) || info.case_qty.basis === "finale_std")) found[info.case_qty.basis] = num(info.case_qty.value);
   const m = PO.matchFor(p);
   if(m && m.line && upcOf(m.line) > 0 && !found.po_line) found.po_line = upcOf(m.line);
   for(const b of RANK) if(found[b] > 0) return {value:found[b], basis:b};
