@@ -145,3 +145,14 @@ body.rx-on label.big#scanLabel{color:var(--ink-2)}
 .rx-refresh.rx-rf-bad{border-left-color:var(--stop);background:var(--stop-soft)}
 .rx-rf-btns{margin-top:8px}.rx-rf-btns .rx-btn{margin:4px 8px 0 0;min-height:48px}
 .rx-listage .rx-btn{min-height:48px;margin-top:6px}.rx-stale{color:var(--wait)}
+
+/* PM-4713 R6 (2026-12-01): the "Kitchen produce ($)" card (rx/kitchen-generic.js) — shown only for a pack line marked kitchen_generic */
+.rx-kg{margin-bottom:14px}
+.rx-kg-card{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:12px 16px;margin-bottom:8px}
+.rx-kg-lab{display:block;font-size:14px;margin:10px 0 4px}
+.rx-kg-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.rx-kg-cur{font-size:20px;font-weight:700}
+.rx-kg-row input{font-size:22px;min-height:48px;width:8em;padding:6px 10px}
+.rx-kg-err,.rx-kg-bad{color:var(--stop);font-size:14px;margin-top:6px}
+.rx-kg-err:empty{display:none}
+.rx-kg-done{font-size:15px;font-weight:700;margin-top:8px}
