@@ -160,6 +160,9 @@ function deniedOf(po, sku){
 
 S.line = function(po, line){
   if(!po || !line || !RX.po || !RX.po.capOf || !RX.po.counts) return null;
+  /* ⛔ PM-4713 P3 fix 5: the kitchen produce DOLLAR line is never short, never a credit, never in "still missing": it is expensed to the
+     kitchen from its card (rx/kitchen-generic.js). No record, no tag, no Finish-truck line for it. */
+  if(RX.kitchenGeneric && RX.kitchenGeneric.isLine && RX.kitchenGeneric.isLine(line)) return null;
   const cp = RX.po.capOf(po.order_id, line.sku); if(!cp) return null;
   const c = RX.po.counts(po, line);
   const got = +c.total || 0, missing = Math.max(0, Math.floor((+cp.cap || 0) - got));
