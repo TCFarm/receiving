@@ -208,7 +208,9 @@ function poHtml(){
         <span class="rx-lname">${esc(name)}${RX.idLine(line.sku)}</span><span class="rx-lqty num">${esc(t("po_line_of", {k:s.k, n:s.n, unit:s.unit}))}</span>
         <span class="rx-lshelf">${esc(s.shelves.join(", "))}</span>${s.problems ? `<span class="rx-chip rx-red">${s.problems}</span>` : ""}${kitchenChip(line)}${RX.short ? RX.short.tag(x.po, line) : ""}</button>`;
       /* ⭐ 2026-10-23: "we never got it" lives on the line (rx/short.js) — above its scans, so a line with NO scans still has it */
-      if(open) body += `<div class="rx-scans">` + (RX.short ? RX.short.html(x.po, line) : "") + (s.scans.length ? s.scans.map(c => scanLine(c)).join("") : `<div class="hint">No scans yet.</div>`) + `</div>`;
+      /* ⛔ PM-4713 P3 fix 5: the kitchen produce dollar line is received by its card only — the line says so (no short, no case count) */
+      const kgLine = !!(RX.kitchenGeneric && RX.kitchenGeneric.isLine && RX.kitchenGeneric.isLine(line));
+      if(open) body += `<div class="rx-scans">` + (kgLine ? `<div class="hint rx-kg-hint" data-kg-line="1">${esc(t("kg_line_hint"))}</div>` : (RX.short ? RX.short.html(x.po, line) : "")) + (s.scans.length ? s.scans.map(c => scanLine(c)).join("") : `<div class="hint">No scans yet.</div>`) + `</div>`;
       body += `</div>`;
     });
     if(!n && H.poFilter !== "notpo") body += `<div class="hint">${esc(t("po_empty"))}</div>`;
