@@ -402,6 +402,9 @@ RX.stepsFor = function(p, flow){
 const receivable = (p) => {
   const sku = String((p.prod || {}).sku || "");
   if(sku.startsWith("!")) return "unnamed";
+  /* ⛔ PM-4713 P3 fix 5: the kitchen produce DOLLAR line is received only by its card (rx/kitchen-generic.js, which commits with rx.done set
+     and never comes here). A scanned / keyed case of that SKU writes NO intent — no case count reaches the poster — and the page says why. */
+  try{ if(RX.kitchenGeneric && RX.kitchenGeneric.isSku && RX.kitchenGeneric.isSku(sku)) return "kitchen_generic"; }catch(_){}
   if(p.qtyUnknown || p.qty == null) return "noqty";
   return "";
 };
@@ -522,6 +525,7 @@ RX.onCommit = function(row){
       else if(rxs && rxs.note === "unnamed"){ RX.call("ui","flashText", RX.t("unnamed_flash"), row); }
       else if(rxs && rxs.note === "noqty"){ RX.call("ui","flashText", RX.t("noqty_flash"), row); }
     }
+    if(RX.active() && rxs && rxs.note === "kitchen_generic"){ RX.call("ui","flashText", RX.t("kg_use_card"), row); RX.sound("refused"); }   // PM-4713 P3 fix 5 (every flow)
     RX.state.scanLog.length = 0;
     RX.refresh();
   }catch(e){ try{ console.error("rx onCommit", e); }catch(_){} }
