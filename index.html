@@ -1026,6 +1026,15 @@ async function handleScan(raw){
                  source:(isAudit()?"audit_":"") + "keyed_sku"};
       return next();
     }
+    /* ⭐ 2026-12-04 (Jack, Raw Bistro; PM-4842): A TYPED CODE THAT IS NOT A BARCODE IS A LOOKUP. `FPets2223` (for `FPets2223RawBi`),
+       a cut-off barcode (6–11 digits), any SKU fragment: look it up against SKU, barcode digits, name and brand TOGETHER and
+       SHOW every match in the pick list — the person picks. ⛔ Never auto-resolved: a prefix is not identity, and "a wrong
+       pick dates the wrong stock". Opens only when something matches, so a lot code (`122426S32N`) still reads as unrecognised. */
+    if(/^[A-Za-z0-9._\-]{4,}$/.test(v) && /\d/.test(v) && (!/^\d+$/.test(v) || v.length>=6) && findHits(v).length){
+      askFind();
+      setTimeout(()=>{ const b=$("findq"); if(b){ b.value=v; renderFind(v); } }, 40);
+      return;
+    }
     // 2) words, not a code -> it is a NAME. Open the search already filled in.
     /* ⛔ Test the ORIGINAL string, not its digits. The first version asked
        whether `v.replace(/\D/g,"")` was all digits — for "Zevia … - 12oz" that
@@ -1431,10 +1440,11 @@ function askFind(){
     q.addEventListener("input",()=>renderFind(q.value)); } },30);
 }
 
-function renderFind(q){
-  const box=$("findres"); if(!box) return;
+/* The ONE place that decides what "matches" a typed string: every word must appear in brand + name + SKU + barcode digits.
+   renderFind (the pick list) and the scan box's lookup of a typed code both use it, so what opens the list and what fills it agree. */
+function findHits(q){
   const t=(q||"").trim().toLowerCase();
-  if(t.length<2){ box.innerHTML=`<div class="hint">Type at least two letters.</div>`; return; }
+  if(t.length<2) return [];
   const words=t.split(/\s+/);
   const hits=[];
   for(const [upc,p] of Object.entries(CATALOG)){
@@ -1443,10 +1453,17 @@ function renderFind(q){
        returned NOTHING even though we stock it, because "Zevia" lives in `br`.
        People identify products by brand first; leaving it out made the search
        useless in exactly the case it exists for. (2026-08-20) */
-    const hay=((p.br||"")+" "+(p.name||"")+" "+(p.sku||"")).toLowerCase();
+    const hay=((p.br||"")+" "+(p.name||"")+" "+(p.sku||"")+" "+upc).toLowerCase();   // 2026-12-04: the barcode digits too, so a partial code finds it
     if(words.every(w=>hay.includes(w))) hits.push([upc,p]);
     if(hits.length>60) break;
   }
+  return hits;
+}
+function renderFind(q){
+  const box=$("findres"); if(!box) return;
+  const t=(q||"").trim().toLowerCase();
+  if(t.length<2){ box.innerHTML=`<div class="hint">Type at least two letters.</div>`; return; }
+  const hits=findHits(q);
   if(!hits.length){ box.innerHTML=
     `<div class="hint">No match. If it is genuinely not in our catalog, set the case
       aside and carry on — tell Jack or Julia which product it was.</div>`; return; }
