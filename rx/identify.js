@@ -47,7 +47,7 @@ function add(p, row){
   const code = String((p.pendingCodes || "").split(" ")[0] || p.gtin || p.upc || "");
   if(!code) return;
   const k = String((row && (row.id || row.n)) || "") + "|" + code + "|" + Date.now();
-  L.unshift({k, n: row && row.n != null ? row.n : null, code, learn: String(p.upc || "").replace(/\D/g, "") || code.replace(/\D/g, ""), best: p.best || "", units: row && row.units != null ? row.units : (p.qty != null ? p.qty : null),
+  L.unshift({k, n: row && row.n != null ? row.n : null, code, learn: (typeof vendorCodeKey === "function" && vendorCodeKey(p.upc)) || String(p.upc || "").replace(/\D/g, "") || code.replace(/\D/g, ""), best: p.best || "", units: row && row.units != null ? row.units : (p.qty != null ? p.qty : null),
              at: Date.now(), state: "open", sealed: !!p.sealed});
   save();
   if(window.RX && RX.toast) RX.toast("Recorded without a product — put the case on the HOLD shelf. It is in To identify.");
