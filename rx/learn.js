@@ -68,6 +68,8 @@ const el = (id) => document.getElementById(id);
 
 function validCheck(code){
   const c = String(code || "");
+  /* P-4828: a letters-first VENDOR barcode (RAW-0025726260, FDN-040126274; <= 24 chars, has a digit) is learnable as printed -- it has no check digit */
+  if(c.length <= 24 && /^[A-Za-z]{2,5}-[A-Za-z0-9]{5,}$/.test(c) && /\d/.test(c)) return true;
   if(!/^\d+$/.test(c) || [8, 12, 13, 14].indexOf(c.length) < 0) return false;
   let s = 0; const body = c.slice(0, -1);
   for(let i = 0; i < body.length; i++){ const d = +body[body.length - 1 - i]; s += d * (i % 2 === 0 ? 3 : 1); }
@@ -410,7 +412,7 @@ function unitScan(prod, v, upc){
   }
   S.awaitUnit = false;
   if(Array.isArray(prod.alt) && prod.alt.length){ confirm_(prod.sku); return true; }   // the unit's own barcode is on several products: one tick decides
-  learnNow(prod, "unit_scan", {unit_code: String(upc || v || "").replace(/\D/g, "")});
+  learnNow(prod, "unit_scan", {unit_code: (typeof vendorCodeKey === "function" && vendorCodeKey(upc || v)) || String(upc || v || "").replace(/\D/g, "")});   // P-4828: a letters-first vendor code is noted whole, never as its digit tail
   return true;
 }
 
@@ -482,7 +484,7 @@ function cancelFlow(){
    consumer UPC is never moved with it, or a mis-packed case would re-point the real product's own retail barcode for every tablet. */
 function wrongCodes(p){
   const old = p && p.prod; if(!old || !old.sku || String(old.sku).startsWith("!")) return [];
-  const g = String(p.gtin || "").replace(/\D/g, ""), u = String(p.upc || "").replace(/\D/g, "");
+  const g = String(p.gtin || "").replace(/\D/g, ""), u = (typeof vendorCodeKey === "function" && vendorCodeKey(p.upc)) || String(p.upc || "").replace(/\D/g, "");   // P-4828: a vendor code is moved whole
   const code = g.length === 14 ? g : u;
   if(!code) return [];
   const cur = CATALOG[code] || (code === g && u ? CATALOG[u] : null);
