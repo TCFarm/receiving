@@ -392,6 +392,18 @@ function upcCandidate(v){
   const d=String(v||"").replace(/\D/g,"");
   return d.length===12 || d.length===13 || d.length===14;
 }
+/* ⭐ P-4828 (Jack, 2026-12-07; Raw Bistro): A VENDOR BARCODE THAT STARTS WITH LETTERS (`RAW-0025726260`, `FDN-040126274`) IS A REAL
+   BARCODE. It is in Finale's lookup table and the catalog builder now carries it, but this page read only digits, so the scan
+   reduced to a short number nothing owned and the crew got the name search — the grinds could never be dated.
+   ⛔ EXACT catalog hit only (case-insensitive; the builder writes the key upper-case). Never a prefix or a guess: a code the
+   catalog does not hold stays unrecognised, exactly as before. */
+const VENDOR_CODE_RE = /^[A-Za-z]{2,5}-[A-Za-z0-9]{5,}$/;
+function vendorCodeKey(v){
+  const s = String(v||"").trim();
+  if(!VENDOR_CODE_RE.test(s) || !/\d/.test(s)) return null;
+  const k = s.toUpperCase();
+  return (typeof CATALOG === "object" && CATALOG && CATALOG[k]) ? k : null;
+}
 /* ⛔ THE MODE IS STICKY IN localStorage, AND THAT IS A TRAP. Whoever picked up
    this tablet last set it, possibly days ago, so "what mode am I in?" is not a
    question the operator can answer from memory. On 2026-08-18 a whole evening
@@ -953,6 +965,8 @@ async function handleScan(raw){
     const d=gtin.replace(/\D/g,"");
     gtinOk = d.length===14 && checkDigit(d.slice(0,-1))===d.slice(-1);
     if(gtinOk) upc=gtin14ToConsumer(gtin);
+  } else if(vendorCodeKey(v)){
+    upc = vendorCodeKey(v);                            // P-4828: a letters-first vendor barcode the catalog holds, exactly
   } else {
     const d=v.replace(/\D/g,"");
     /* ⛔⛔ B14 (2026-09-23): A BARE 12/13-DIGIT CODE WAS NEVER CHECK-DIGIT TESTED,
