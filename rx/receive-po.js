@@ -156,7 +156,9 @@ PO.matchFor = function(p){
   const want = PO.pickOf(sku);
   let pickC = want ? cands.find(c => String(c.po.order_id) === want) : null;       // a pick of a PO no longer in the pack is ignored
   /* ⛔ review (2026-11-02): a pick made for a LATE case must not catch this week's cases once its line is full — then auto again */
-  if(pickC && PO.counts(pickC.po, pickC.line).left <= 0 && cands.some(x => x !== pickC && PO.counts(x.po, x.line).left > 0)) pickC = null;
+  /* PM-5287 bug 1: an ACTIVE direct-supplier pick keeps its extra cases on that supplier's PO (over-receipt), never another supplier's PO */
+  const directPick = !!(pickC && RX.direct && RX.direct.poById && RX.direct.poById(pickC.po.order_id));
+  if(pickC && !directPick && PO.counts(pickC.po, pickC.line).left <= 0 && cands.some(x => x !== pickC && PO.counts(x.po, x.line).left > 0)) pickC = null;
   /* a line KeHE zeroed (out of stock) does not take the auto pick while another PO still expects the item — the poster agrees */
   const auto = cands.find(x => orderedOf(x.line) > 0) || cands[0];
   const c = pickC || auto;
@@ -193,13 +195,25 @@ RX.registerAct("po-change", () => {
   setTimeout(() => { const k = document.getElementById("rxPoKeep"); if(k) k.focus(); }, 20);    // ⛔ review: focus never drops to the body
   return "stop";
 });
+/* PM-5287 bug 2b: a PO switch at the quantity step re-runs askQty's prefill, so the box and p.qtyShown carry the NEW PO's case size
+   (the same dflt0 askQty uses). A number the crew typed themselves is kept. */
+function reprefillQty(p){
+  const q = document.getElementById("qty"), old = p.qtyShown;
+  const loose = typeof isAudit === "function" && isAudit() && COUNT === "units";
+  const pk = packFor(p.prod.sku, p.prod.pack);
+  const v = RX.prefill(p, loose ? 1 : (pk > 0 ? pk : null));
+  if(q && (q.value === "" || +q.value === +old)) q.value = v == null ? "" : String(v);
+}
 RX.registerAct("po-pick", ({el}) => {
-  if(el && RX.direct && RX.direct.clearUnless) RX.direct.clearUnless(el.getAttribute("data-po") || "");   /* PM-5287 P4 MAJOR 5: a non-direct pick ends direct scanning */
-  const p = pendingP(); if(!p || !el) return;
+  const p = pendingP();
+  if(!p || !el){ if(el && RX.direct && RX.direct.clearUnless) RX.direct.clearUnless(el.getAttribute("data-po") || ""); return; }   /* PM-5287 P4 MAJOR 5: a non-direct pick ends direct scanning */
   const oid = el.getAttribute("data-po") || "", sku = p.prod.sku;
   const cands = PO.cands(sku);
   if(!cands.some(c => String(c.po.order_id) === oid)) return;               // ⛔ only a pack PO that carries this SKU
-  const before = ((PO.matchFor(p) || {}).po || {}).order_id;
+  const before = ((PO.matchFor(p) || {}).po || {}).order_id;                // the PO the card shows BEFORE the switch (a direct one is still active here)
+  /* PM-5287 bug 2a: the direct supplier is cleared only now, after `before`, and before the new PO is worked out. Clearing it earlier made
+     `before` already the KeHE PO, and an active direct PO keeps winning PO.pickOf, so `changed` read false and the recount was skipped. */
+  if(RX.direct && RX.direct.clearUnless) RX.direct.clearUnless(oid);
   PO.setPick(sku, "");
   const auto = ((PO.matchFor(p) || {}).po || {}).order_id;
   if(String(auto) !== oid) PO.setPick(sku, oid);                            // the PO auto would choose anyway = back to auto
@@ -207,7 +221,7 @@ RX.registerAct("po-pick", ({el}) => {
   const changed = String(before) !== String(((PO.matchFor(p) || {}).po || {}).order_id);
   /* put-away card: a real change re-asks the count against the new PO; "Keep" / Escape (no change) only closes the chooser (review) */
   if(RX.state.step && changed){ RX.backToQty(); return "stop"; }
-  if(document.getElementById("qty")){ refreshQtyCard(); setTimeout(() => { const q = document.getElementById("qty"); if(q) q.focus(); }, 20); return "stop"; }
+  if(document.getElementById("qty")){ reprefillQty(p); refreshQtyCard(); setTimeout(() => { const q = document.getElementById("qty"); if(q) q.focus(); }, 20); return "stop"; }
   const pr = document.getElementById("rxProgress"), chip = document.getElementById("rxPoChip");
   const h = PO.progressHtml(p), tmp = document.createElement("span"); tmp.innerHTML = h;
   if(pr && tmp.firstChild) pr.replaceWith(tmp.firstChild); else if(chip){ const c2 = document.createElement("span"); c2.innerHTML = PO.chipHtml(p); if(c2.firstChild) chip.replaceWith(c2.firstChild); }
