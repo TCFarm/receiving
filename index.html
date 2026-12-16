@@ -225,6 +225,7 @@
 <script src="rx/subst-note.js"></script>
 <script src="rx/po-drawer.js"></script>
 <script src="rx/dropoffs.js"></script>
+<script src="rx/direct.js"></script>
 <script src="rx/recommend.js"></script>
 <script src="rx/putaway.js"></script>
 <script src="rx/kitchen-generic.js"></script>
@@ -896,6 +897,7 @@ function modeGate(){
 }
 async function handleScan(raw){
   const v=(raw||"").trim(); if(!v) return;
+  if(window.RX && RX.direct) RX.direct.noteScan(v);          /* PM-5287 P4 (D6): the label's GS1 case count (AI 30/37) */
   if(modeGate()){ noteDropped(v, "NOT_READY"); return; }
   if(window.RX && await RX.intercept(v)) return;   // RX: a flow step / idle handler consumed the scan
   /* ⛔⛔ REVIEW FIX (2026-09-23): A NEW SCAN MUST NOT OVERWRITE AN ITEM STILL BEING
@@ -1107,6 +1109,8 @@ async function handleScan(raw){
   if(!prod && window.RXLearn){ try{ await RXLearn.refresh(false); }catch(_){} prod = look(); }
   /* ⭐ 2026-11-04 (Jack): the Learn-a-barcode wizard is waiting for ONE unit scan — that unit's product is the answer, no ticks */
   if(window.RXLearn && RXLearn.unitScan && RXLearn.unitScan(prod, v, upc)) return;
+  /* ⭐ PM-5287 P4 (D7): an unknown barcode while a DIRECT PO is active is picked from THAT PO's lines, then learned (rx/direct.js) */
+  if(!prod && window.RX && RX.direct && RX.direct.unknownScan(v, upc)) return;
   if(!prod){ reject("UNKNOWN_UPC", v, upc);
     /* ⭐ PM-2919 (Jack, 2026-10-20): the code we would LEARN — the retail UPC (derived from a case GTIN when there is one) */
     if(window.RXLearn) RXLearn.setCandidate({code: upc || v.replace(/\D/g,""), raw: v});
@@ -2053,6 +2057,7 @@ function showDateModal(title, bodyHtml, onYes){
 function packEvidence(row){
   try{
     if(row.audit || row.qtyUnknown || row.qtyKind !== "full") return;
+    if(window.RX && RX.direct && RX.direct.caseless && RX.direct.caseless(row)) return;   /* PM-5287 P4 MINOR 9: a direct count with no case size is not a case pack */
     const sku = String((row.prod||{}).sku||""); if(!sku || sku.startsWith("!")) return;
     const n = row.units; if(!(n > 0)) return;
     if(row.qtyShown != null && row.qtyShown === n) return;
