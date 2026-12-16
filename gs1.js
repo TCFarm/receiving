@@ -327,3 +327,14 @@ function gs1BestBy(ais){
 function gs1SplitNeedsConfirm(ais){
   return !!(ais && ais._split && !ais._split.ambiguous && window.GS1_SPLIT_AUTOFILL!==true);
 }
+/* ⭐ PM-5287 D6 (2026-12-16, Jack): the CASE COUNT printed on a label — GS1 AI 30 (count of items) or AI 37 (count of trade items).
+   Returns a positive integer, or null when the label carries neither (or either is not a plain whole number). Never a guess: the caller
+   falls back to the PO line's units per case, then asks for a count in UNITS. AI 30 is preferred when both are present. */
+function gs1CaseCount(scan){
+  let ais; try{ ais = parseElementString(scan); }catch(_){ return null; }
+  for(const a of ["30","37"]){
+    const v = ais && Object.prototype.hasOwnProperty.call(ais, a) ? String(ais[a]).trim() : "";
+    if(/^\d{1,8}$/.test(v) && +v > 0) return +v;
+  }
+  return null;
+}
