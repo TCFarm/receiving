@@ -1938,7 +1938,9 @@ function takeQty(n){
      ⛔ A LOOSE-UNIT count teaches nothing either way: "3 on the shelf" is not
      a case pack. ⭐ The history tap-correction still overwrites the pack —
      that one IS the operator saying the pack on file is wrong. */
-  if(!(isAudit() && COUNT==="units") && !(packFor(pending.prod.sku, pending.prod.pack) > 0)){
+  /* ⭐ PM-5287 bug 3: loose units on a caseless DIRECT line are not a case pack either (rx/direct.js caselessEntry) */
+  if(!(isAudit() && COUNT==="units") && !(packFor(pending.prod.sku, pending.prod.pack) > 0)
+     && !(window.RX && RX.direct && RX.direct.caselessEntry && RX.direct.caselessEntry(pending))){
     packs[pending.prod.sku]=n;
   }
   return next();
