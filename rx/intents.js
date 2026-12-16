@@ -869,6 +869,14 @@ async function runPoll(){
       await pollPoster(gen);
       try{ await pollList(gen); }catch(e){ I.state.lastPollErr = (e && e.message) || "error"; if(e && e.status === 403 || (e && (e.unready || e.missing))) I.state.listErr = I.state.lastPollErr; }
     }
+    /* ⛔⛔ PM-5284 (2026-12-16, Julia, PO 2026112901): an "off" read from poster_status.json must NOT stop the status poll. It did, and
+       the reading is kept in rx_poster_v1 for 14 days, so a tablet that once saw "off" (the mini's STOP file, 12-12/13) never read
+       the status again: reloads stayed off, every case saved a best-by date only and nothing reached Finale. While off, read ONLY
+       the status (no outbox flush, no list read) so the page can come back by itself. A deliberate off (rollback flag, ?rx=off,
+       rx_off) still makes no request at all. */
+    else if(!signedOut && !RX.forcedOff()){
+      await pollPoster(gen);
+    }
   }catch(e){ try{ console.error("rx poll", e); }catch(_){} }
   finally{ polling = false; schedule(); }
 }
