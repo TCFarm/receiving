@@ -263,7 +263,7 @@ I.baseFields = function(row, f, flow){
   const cases = (caseQty > 0 && units != null) ? Math.round(units / caseQty * 100) / 100 : null;
   const at = row._at || RX.now();
   const op = row._op || acct();
-  return {
+  return Object.assign({
     Kind:"intent", State:state, PageMode:pageMode(), ScanDay:RX.dayKey(at), ScanAt:RX.iso(at),
     ReadyAt: state === "ready" ? RX.iso() : null,
     Po: row._po || "",
@@ -292,7 +292,7 @@ I.baseFields = function(row, f, flow){
     RawScans: JSON.stringify(RX.state.scanLog.slice()),
     Operator: op, Device: deviceId(), BbItemId: row.id || "",
     PlacedBy: state === "ready" ? op : "",
-  };
+  }, RX.direct ? RX.direct.intentOverrides(row) : {});   /* PM-5287 P4: a direct-supplier PO (rx/direct.js) */
 };
 
 I.createFromRow = function(row){
@@ -924,10 +924,13 @@ function chipOf(rec){
   if(fs === "refused") return mk(t("chip_refused")+" · "+refusedShort(fin), "red", 90, String(fin.FinReason || ""));
   if(fs === "posting" || fs === "uncertain") return mk(t("chip_checking"), "amber", 50, String(fin.FinReason || ""));
   /* ready and not yet acted on */
+  /* PM-5287 P4 (D10): a direct-supplier case whose supplier is not posting yet is saved and says so (rx/direct.js) */
+  const dchip = RX.direct ? RX.direct.chipFor(f) : null;
+  if(dchip) return mk(dchip.text, dchip.tone, dchip.rank);
   const ps = RX.poster;
   if(f.PageMode === "live" && ps.status === "ok" && ps.data){
     /* ⭐ PM5 (2026-11-12): a scan on a vendor DROP-OFF PO follows THAT vendor's poster mode; a vendor the status does not name is not live */
-    const vk = (RX.dropoffs && RX.dropoffs.modeKeyForPo(f.Po)) || CFG.vendor;
+    const vk = (RX.direct && RX.direct.modeKeyForPo(f.Po)) || (RX.dropoffs && RX.dropoffs.modeKeyForPo(f.Po)) || CFG.vendor;
     const m = ps.data.modes && ps.data.modes[vk];
     if((m && m !== "live") || (vk !== CFG.vendor && m !== "live")) return mk(t("chip_receive_app"), "red", 91, t("denied_detail"));
   }
