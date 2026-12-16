@@ -143,6 +143,8 @@ const COPY = {
   practice:        "Practice run — also receive these in the Finale app.",
   practice_quiet:  "Practice run — the Finale app is still how you receive.",
   denied:          "Finale queue unreachable — receive in the Finale app.",
+  rx_off:          "Receiving into Finale is OFF on this tablet. These scans save best-by dates only — they do NOT receive the PO. Stop and tell the buyer.",
+  rx_off_forced:   "Receiving into Finale is switched off on this tablet. These scans save best-by dates only — they do NOT receive the PO.",
   denied_detail:   "This put-away was not sent to Finale. Receive it in the Finale app.",
   /* start screen */
   start_h:         "Today's delivery",
