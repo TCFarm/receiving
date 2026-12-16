@@ -118,6 +118,12 @@
   #dcModal .dcBox{background:var(--card);border-left:5px solid var(--stop);border-radius:5px;padding:18px 20px;max-width:560px;width:100%}
   #dcModal h2{font-size:18px;margin:0 0 6px}
   #dcModal .dcBtns{display:flex;gap:11px;flex-wrap:wrap;margin-top:12px}
+  /* PM-5298: the "this screen is NOT receiving into Finale" stop (rxNotLive) — same overlay as the date confirm */
+  #rnlModal{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px}
+  #rnlModal .dcBox{background:var(--card);border-left:8px solid var(--stop);border-radius:5px;padding:18px 20px;max-width:600px;width:100%}
+  #rnlModal h2{font-size:22px;margin:0 0 8px;color:var(--stop)}
+  #rnlModal .dcBtns{display:flex;gap:11px;flex-wrap:wrap;margin-top:14px}
+  #rnlModal .rnlState{font-family:var(--mono);font-size:12px;color:var(--ink-3);margin-top:12px;word-break:break-all}
 </style>
 <link rel="stylesheet" href="rx/rx.css">
 </head>
@@ -2071,8 +2077,98 @@ function packEvidence(row){
   }catch(_){ /* telemetry must never interrupt receiving */ }
 }
 
+/* ⛔⛔ PM-5298 (2026-12-16, Julia's and Matt's laptops, POs 2026112901 / 2026121301): A RECEIVING SCAN THAT WOULD NOT REACH FINALE IS
+   STOPPED. With the delivery list (pack) or the poster status saying KeHE is LIVE, a screen that is nevertheless in best-by-only (a kept
+   "off", a status it cannot read, the rx layer not started) saved each case as a best-by date and NOTHING reached Finale — the screen
+   said SAVED. Ten cases over two days, found only because Julia checked the PO. Now the commit stops on a red screen:
+     · "Reset this screen" (the safe default, and what a scanner's Enter presses): clears the kept status/flow, the saved offline copy of
+       the app, and reloads. The case is scanned again after.
+     · "Save best-by date only": the date is kept, knowingly.
+   Either way a `!RX_NOT_LIVE` telemetry row records the page's state (gtin14) and the choice + browser + version (lot), so a screen
+   that keeps doing this can be diagnosed from the list, not from screenshots.
+   ⛔ Never in the floor audit, never with a DELIBERATE off (rollback flag, ?rx=off, rx_off), never in shadow when nothing says live
+   (the pre-go-live practice state), never on a direct-supplier PO (its own poster mode, PM-5287). */
+function rxSaysLive(){
+  try{
+    const R = window.RX; if(!R) return true;                 /* the rx layer never loaded: receiving is live everywhere today */
+    const v = R.CFG && R.CFG.vendor, pk = R.pack && R.pack.data, ps = R.poster && R.poster.data;
+    return !!((pk && pk.vendors && pk.vendors[v] && pk.vendors[v].mode === "live") || (ps && ps.modes && ps.modes[v] === "live"));
+  }catch(_){ return false; }
+}
+function rxStateLine(){
+  const R = window.RX; if(!R) return "noRX";
+  const g = (f) => { try{ const x = f(); return x == null ? "-" : String(x); }catch(_){ return "?"; } };
+  return ["m=" + g(() => R.mode()), "b=" + g(() => R.state.booted ? 1 : 0), "ps=" + g(() => R.poster.status),
+          "pm=" + g(() => (R.poster.data && R.poster.data.modes || {})[R.CFG.vendor]), "pk=" + g(() => R.pack.state.status),
+          "pv=" + g(() => ((R.pack.data || {}).vendors || {})[R.CFG.vendor].mode), "fl=" + g(() => R.flow())].join(" ");
+}
+function rxNotLive(p){
+  try{
+    if(!p || isAudit()) return null;
+    const R = window.RX;
+    if(R && R.forcedOff && R.forcedOff()) return null;
+    if(R && R.direct && R.poRef && R.direct.poById && R.direct.poById(R.poRef(p))) return null;
+    if(R && R.state && R.state.booted && R.active() && R.flowActive()) return null;
+    return rxSaysLive() ? rxStateLine() : null;
+  }catch(e){ return "err " + String((e && e.message) || e).slice(0, 50); }
+}
+function rxNotLiveRecord(p, state, choice){
+  try{
+    let ver = "?"; try{ ver = String((window.RXVersion && RXVersion.state().base) || "?"); }catch(_){}
+    let sw = "?"; try{ sw = navigator.serviceWorker && navigator.serviceWorker.controller ? "1" : "0"; }catch(_){}
+    const base = { Title: "! RX_NOT_LIVE" };
+    base[FIELD.sku] = "!RX_NOT_LIVE"; base[FIELD.upc] = (p && p.upc) || "";
+    base[FIELD.gtin14] = String(state).slice(0, 60);
+    base[FIELD.lot] = `${choice} sw=${sw} v=${ver} ${state} | ${navigator.userAgent}`.slice(0, 250);
+    base[FIELD.units] = 0; base[FIELD.source] = "rx_guard";
+    base[FIELD.operator] = account; base[FIELD.po_ref] = (p && ((window.RX && RX.poRef && RX.poRef(p)) || "")) || poVal(); base[FIELD.device] = device;
+    return enqueueRecord(base, "RX_NOT_LIVE");
+  }catch(_){ /* telemetry must never interrupt receiving */ }
+}
+function closeRxNotLive(){ const m = document.getElementById("rnlModal"); if(m) m.remove(); }
+async function rxNotLiveReset(){
+  try{ for(const k of ["rx_poster_v1", "rx_flow_v1", "rx_practice_v1"]) localStorage.removeItem(k); }catch(_){}
+  try{ await Promise.race([flushOutbox(), new Promise(r => setTimeout(r, 3000))]); }catch(_){}   /* it is persisted: a reload sends it anyway */
+  /* ⛔ review (1): the saved offline copy is dropped ONLY with signal — an offline tablet that lost it would reload into nothing */
+  if(navigator.onLine !== false){
+    try{ if(navigator.serviceWorker && navigator.serviceWorker.getRegistrations){
+           for(const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); } }catch(_){}
+    try{ if(window.caches) for(const k of await caches.keys()) if(k.startsWith("rx-receiving-")) await caches.delete(k); }catch(_){}
+    try{ await Promise.all([...document.querySelectorAll("script[src]")].map(s => fetch(s.src, {cache: "reload"}).catch(() => null))); }catch(_){}
+  }
+  /* ⛔ review (1): everything is persisted (scans, outboxes) — the unsaved-scans "Leave site?" warning must not trap the reset; if the
+     reload does not happen the guard is re-armed and the button comes back */
+  persistPending(); persistOutbox(); leavingForSignIn = true;
+  setTimeout(() => { leavingForSignIn = false; const b = document.getElementById("rnlReset");
+    if(b){ b.disabled = false; b.textContent = "Reset this screen"; } }, 15000);
+  location.reload();
+}
+function askRxNotLive(state){
+  const p = pending;
+  closeRxNotLive();
+  const el = document.createElement("div"); el.id = "rnlModal"; el.setAttribute("role", "alertdialog");
+  el.innerHTML = `<div class="dcBox"><h2>STOP — this screen is NOT receiving into Finale</h2>
+    <div>Receiving is live, but this screen would save a <strong>best-by date only</strong>. This case would <strong>not</strong> be received on the PO.</div>
+    <div style="margin-top:8px">Tap <strong>Reset this screen</strong>, then scan the case again. If this comes back after the reset, tell the buyer.</div>
+    <div class="dcBtns"><button class="primary" id="rnlReset">Reset this screen</button><button id="rnlSave">Save best-by date only</button></div>
+    <div class="rnlState">${esc(state)}</div></div>`;
+  document.body.appendChild(el);
+  document.getElementById("rnlReset").addEventListener("click", () => {
+    const b = document.getElementById("rnlReset"); if(b){ b.disabled = true; b.textContent = "Resetting…"; }
+    rxNotLiveRecord(p, state, "reset"); rxNotLiveReset(); });
+  document.getElementById("rnlSave").addEventListener("click", () => {
+    closeRxNotLive(); rxNotLiveRecord(p, state, "save");
+    if(pending === p){ p.rxNotLiveOk = true; commit(); } });
+  document.getElementById("rnlReset").focus();
+}
+
 function commit(){
   /* last gate before it becomes a receipt */
+  /* ⛔⛔ PM-5298: FIRST — a receiving case that would not reach Finale while receiving is live is stopped (rxNotLive above) */
+  if(pending && !pending.rxNotLiveOk){
+    const nl = rxNotLive(pending);
+    if(nl) return askRxNotLive(nl);
+  }
   if(pending && pending.best && !pending.dateConfirmed){
     const c = dateCheck(pending.prod.sku, pending.best);
     if(c) return askDateCheck(c);
@@ -3148,6 +3244,9 @@ function closePromptDefault(src){
 }
 function closeTopPanel(src){
   if(document.getElementById("dcModal")){ closeDateModal(); return true; }      // "Fix it": nothing changes
+  /* ⛔ PM-5298 review (2): the NOT-receiving stop is a choice, not a panel — Escape must not drop the case behind it (Save would then
+     silently do nothing). It stays until Reset or Save is pressed. */
+  if(document.getElementById("rnlModal")){ const b=document.getElementById("rnlReset"); if(b && !b.disabled) b.focus(); return true; }
   let closed=false;
   /* the modal-ish overlays first (drawer, menu) ... */
   for(const sel of ["#rxDrawer","#rxMenu"]){
