@@ -194,6 +194,7 @@ RX.registerAct("po-change", () => {
   return "stop";
 });
 RX.registerAct("po-pick", ({el}) => {
+  if(el && RX.direct && RX.direct.clearUnless) RX.direct.clearUnless(el.getAttribute("data-po") || "");   /* PM-5287 P4 MAJOR 5: a non-direct pick ends direct scanning */
   const p = pendingP(); if(!p || !el) return;
   const oid = el.getAttribute("data-po") || "", sku = p.prod.sku;
   const cands = PO.cands(sku);
@@ -270,7 +271,7 @@ PO.caseQty = function(p){
   return null;
 };
 const basisText = (b) => ({session:t("qty_session"), po_line:t("qty_from_po"), learned_gtin:t("qty_learned"), learned_upc:t("qty_learned"),
-  finale_std:t("qty_finale"), kehe_uos:t("qty_kehe"), kehe_casepack:t("qty_kehe")}[b] || "");
+  finale_std:t("qty_finale"), kehe_uos:t("qty_kehe"), kehe_casepack:t("qty_kehe"), gs1_ai:t("qty_gs1")}[b] || "");
 
 PO.dueText = function(po){
   const today = RX.today(); if(!po.eta) return "";
