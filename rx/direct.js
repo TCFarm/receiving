@@ -174,7 +174,13 @@ D.trackOn = (sku, po) => {
   if(po && D.lottedByVendor(po, sku)) return true;
   const m = markLive(ls.get(MK, {})[String(sku)]);
   if(m) return !!m.on;
-  const ln = po && PO.line(po, sku); return !!(ln && ln.track_lot);
+  const ln = po && PO.line(po, sku);
+  /* PM-5287 item 5: the pack's track_lot is sku OR vendor. With a live local vendor-OFF mark the vendor no longer lots the line, so the
+     line's own state is what remains: track_lot_sku (new packs: true only when the SKU itself is marked). An OLD pack has no such field and
+     cannot tell an overlapping supplier mark from a SKU mark, so track_lot_by === "sku" is read as the SKU mark (the known ambiguity). */
+  const vm = po && liveVendor(po);
+  if(ln && vm && !vm.on) return typeof ln.track_lot_sku === "boolean" ? ln.track_lot_sku : ln.track_lot_by === "sku";
+  return !!(ln && ln.track_lot);
 };
 /* rx/intents.js hooks (the only direct code that touches the intent builder): the overrides for a direct PO's intent, and the chip */
 D.intentOverrides = (row) => {
@@ -183,6 +189,9 @@ D.intentOverrides = (row) => {
   if(!(row.qtyShown > 0)) { o.Cases = null; o.CaseQty = null; }           /* D6b: no case size ⇒ the count is UNITS, no case fields */
   return o;
 };
+/* PM-5287 bug 3: the entry being answered (index.html takeQty) is a caseless DIRECT line: its units were asked because there is no case size,
+   so it must never teach the session pack (a later KeHE case would pre-fill those loose units) */
+D.caselessEntry = (p) => { try{ const m = PO.matchFor(p); return !!(m && m.po && D.poById(m.po.order_id) && !(p && p.qtyShown > 0)); }catch(_){ return false; } };
 D.caseless = (row) => { const po = row && row._po ? D.poById(row._po) : null; return !!po && !(row.qtyShown > 0); };   /* MINOR 9: no !PACK evidence for a count with no case size */
 D.chipFor = (f) => { const vk = D.modeKeyForPo(f && f.Po); return (vk && !D.live(vk)) ? {text: t("dir_off"), tone: "grey", rank: 31} : null; };
 /* staff = whoever is signed in on this tablet; the poster enforces the staff list on every row (receiving_staff.json, NOT_STAFF) */
@@ -272,31 +281,41 @@ RX.registerAct("direct-track", ({el}) => {
   const po = D.poById(el.getAttribute("data-po")); if(!po) return;
   D.markSku(po, el.getAttribute("data-sku") || "", el.getAttribute("data-on") === "1");
 });
+/* PM-5287 bug 4: the vendor confirm is a page prompt (#promptArea), and the drawer is a full-screen overlay above the page. So the drawer
+   CLOSES while the confirm is on screen (its buttons were under the backdrop, and a tap hit the backdrop = Cancel), and REOPENS after
+   Yes or Cancel. */
+const reopenDrawer = () => { if(RX.drawer && RX.drawer.openPo) RX.drawer.openPo(); };
+const closeDrawer = () => { if(RX.drawer && RX.drawer.close) RX.drawer.close(); };
 RX.registerAct("direct-vendor", ({el}) => {
   const po = D.poById(el.getAttribute("data-po")); if(!po || !D.canMark()) return;
   const nm = nameOf(po), n = skusOf(D.keyOf(po)).length;
+  closeDrawer();
   prompt_("", t("dir_vendor_title", {s: nm}), esc(t("dir_vendor_body", {s: nm, n: String(n)})),
     `<button class="primary" id="dirVendorYes" data-act="direct-vendor-yes" data-po="${esc(String(po.order_id))}">${esc(t("dir_vendor_yes", {s: nm}))}</button>` +
-    `<button type="button" data-act="direct-cancel">${esc(t("dir_cancel"))}</button>`, {noClose: true});
+    `<button type="button" id="dirVendorNo" data-act="direct-vendor-cancel">${esc(t("dir_cancel"))}</button>`, {noClose: true});
   return "stop";
 });
 RX.registerAct("direct-vendor-yes", ({el}) => {
   const po = D.poById(el.getAttribute("data-po")); if(!po) return;
   D.markVendor(po, true);
   if(typeof clearPrompt === "function") clearPrompt();
+  reopenDrawer();
 });
+RX.registerAct("direct-vendor-cancel", () => { if(typeof clearPrompt === "function") clearPrompt(); reopenDrawer(); });
 RX.registerAct("direct-vendor-stop", ({el}) => {
   const po = D.poById(el.getAttribute("data-po")); if(!po || !D.canMark()) return;
   const nm = nameOf(po);
+  closeDrawer();
   prompt_("", t("dir_vstop_title", {s: nm}), esc(t("dir_vstop_body", {s: nm})),
     `<button class="primary" id="dirVendorStopYes" data-act="direct-vendor-stop-yes" data-po="${esc(String(po.order_id))}">${esc(t("dir_vstop_yes", {s: nm}))}</button>` +
-    `<button type="button" data-act="direct-cancel">${esc(t("dir_cancel"))}</button>`, {noClose: true});
+    `<button type="button" id="dirVendorStopNo" data-act="direct-vendor-cancel">${esc(t("dir_cancel"))}</button>`, {noClose: true});
   return "stop";
 });
 RX.registerAct("direct-vendor-stop-yes", ({el}) => {
   const po = D.poById(el.getAttribute("data-po")); if(!po) return;
   D.markVendor(po, false);
   if(typeof clearPrompt === "function") clearPrompt();
+  reopenDrawer();
 });
 
 })();
