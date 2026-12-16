@@ -254,8 +254,16 @@ U.renderBanner = function(){
       else if(RX.mode() === "shadow" && RX.flowActive()) h = `<div class="banner rx-banner" style="border-left-style:dashed">${esc(RX.poster.status === "ok" ? t("practice") : t("practice_quiet"))}</div>`;
     }
   }
+  /* ⛔ PM-5284 (2026-12-16): OFF WAS SILENT. With the poster off the page looks like plain best-by capture, so Julia keyed three cases
+     against PO 2026112901 believing they were received. Off now says so, on every screen but the floor audit. */
+  else if(RX.state.booted && RX.mode() === "off" && !auditOn() && !signedOutNow()){
+    /* a deliberate off (rollback flag, ?rx=off, rx_off) is not an incident: it says what the scans do, without "stop" */
+    h = `<div class="banner rx-banner" role="alert" style="border-left-color:var(--stop)"><strong>${esc(t(RX.forcedOff() ? "rx_off_forced" : "rx_off"))}</strong></div>`;
+  }
   if(el.dataset.h !== h){ el.innerHTML = h; el.dataset.h = h; }
 };
+function auditOn(){ try{ return typeof isAudit === "function" && isAudit(); }catch(_){ return false; } }
+function signedOutNow(){ try{ return !!needsSignIn; }catch(_){ return false; } }
 
 /* ───────────────────────── header: flow button + menu ───────────────────────── */
 function ensureHeader(){
